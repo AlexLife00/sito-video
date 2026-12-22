@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin - Gestione Video</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',sans-serif; background:#0f0f0f; color:#fff; padding:20px; }
+  .wrap { max-width:900px; margin:0 auto; }
+  h1 { color:#667eea; margin-bottom:8px; }
+  .hint { color:#888; margin-bottom:24px; font-size:0.95em; }
+  .card { background:#1e1e1e; border-radius:12px; padding:20px; margin-bottom:16px; border:1px solid #333; }
+  .card h3 { color:#667eea; margin-bottom:14px; font-size:1.1em; }
+  label { display:block; margin:10px 0 4px; color:#aaa; font-size:0.9em; }
+  input, textarea, select {
+    width:100%; padding:10px; background:#0f0f0f; border:1px solid #444;
+    border-radius:8px; color:#fff; font-size:1em; font-family:inherit;
+  }
+  textarea { resize:vertical; min-height:60px; }
+  .row { display:flex; gap:12px; } .row > div { flex:1; }
+  button {
+    background:#667eea; color:#fff; border:none; padding:12px 22px;
+    border-radius:8px; cursor:pointer; font-size:1em; font-weight:600; margin-top:14px;
+  }
+  button:hover { background:#5568d3; }
+  button.danger { background:#c0392b; } button.danger:hover { background:#a33025; }
+  button.ghost { background:#333; } button.ghost:hover { background:#444; }
+  .vid-item { display:flex; justify-content:space-between; align-items:center; padding:12px; background:#161616; border-radius:8px; margin-bottom:8px; border:1px solid #2a2a2a; }
+  .vid-item .info { flex:1; } .vid-item .info b { color:#fff; } .vid-item .info small { color:#777; display:block; }
+  .actions button { margin:0 0 0 8px; padding:8px 14px; font-size:0.9em; }
+  .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px; }
+  .status { padding:12px; border-radius:8px; margin-top:12px; display:none; }
+  .status.ok { background:#1fa463; display:block; } .status.err { background:#c0392b; display:block; }
+  .preview { margin-top:14px; border-radius:8px; overflow:hidden; aspect-ratio:16/9; background:#000; }
+  .preview iframe { width:100%; height:100%; border:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Admin Video</h1>
+  <p class="hint">Carica i video su YouTube come <b>Non in elenco</b>, incolla qui il link. Poi scarica il file e trascinalo su Netlify.</p>
+
+  <div class="toolbar">
+    <button class="ghost" onclick="loadExisting()">Carica videos.json attuale</button>
+    <button class="ghost" onclick="fileInput.click()">Oppure carica file</button>
+    <input type="file" id="fileInput" accept=".json" style="display:none" onchange="readFile(this)">
+  </div>
+
+  <div class="card">
+    <h3 id="formTitle">Nuovo video</h3>
+    <label>Link o ID YouTube</label>
+    <input id="f_link" placeholder="https://youtu.be/XXXX oppure ID">
+    <div class="preview" id="preview" style="display:none"></div>
+    <label>Titolo</label>
+    <input id="f_title" placeholder="Es. Improvisazione su Can't Stop">
+    <label>Descrizione</label>
+    <textarea id="f_desc" placeholder="Cosa succede nel video..."></textarea>
+    <div class="row">
+      <div><label>Data</label><input id="f_date" type="date"></div>
+      <div><label>Categoria (tag)</label><input id="f_tag" placeholder="Batteria / Progetto / Cover"></div>
+    </div>
+    <button onclick="saveVideo()" id="saveBtn">Aggiungi video</button>
+    <button class="ghost" onclick="resetForm()" style="display:none" id="cancelBtn">Annulla modifica</button>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <h3>Video nel sito (<span id="count">0</span>)</h3>
+    <div id="list"></div>
+    <button onclick="download()">Scarica videos.json</button>
+    <button class="ghost" onclick="copyJson()">Copia negli appunti</button>
+  </div>
+</div>
+
+<script>
+let videos = [];
+let editIndex = -1;
+
+function extractId(input) {
+  if (!input) return '';
+  input = input.trim();
+  let m = input.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+  if (m) return m[1];
+  if (/^[A-Za-z0-9_-]{11}$/.test(input)) return input;
+  return '';
+}
+
+function showPreview() {
+  const id = extractId(document.getElementById('f_link').value);
+  const p = document.getElementById('preview');
+  if (id) { p.style.display='block'; p.innerHTML='<iframe src="https://www.youtube.com/embed/'+id+'"></iframe>'; }
+  else { p.style.display='none'; }
+}
+
+function saveVideo() {
+  const id = extractId(document.getElementById('f_link').value);
+  const title = document.getElementById('f_title').value.trim();
+  if (!id) return msg('Link YouTube non valido. Incolla il link del video.', 'err');
+  if (!title) return msg('Metti un titolo.', 'err');
+  const obj = {
+    id: id,
+    title: title,
+    desc: document.getElementById('f_desc').value.trim(),
+    date: document.getElementById('f_date').value || new Date().toISOString().slice(0,10),
+    tag: document.getElementById('f_tag').value.trim()
+  };
+  if (editIndex >= 0) { videos[editIndex] = obj; }
+  else { videos.unshift(obj); }
+  resetForm(); renderList(); msg('Video ' + (editIndex>=0?'aggiornato':'aggiunto') + '! Ora scarica il file.', 'ok');
+  editIndex = -1;
+}
+
+function editVideo(i) {
+  editIndex = i; const v = videos[i];
+  document.getElementById('formTitle').textContent = 'Modifica video';
+  document.getElementById('f_link').value = v.id;
+  document.getElementById('f_title').value = v.title;
+  document.getElementById('f_desc').value = v.desc || '';
+  document.getElementById('f_date').value = v.date || '';
+  document.getElementById('f_tag').value = v.tag || '';
+  document.getElementById('saveBtn').textContent = 'Salva modifiche';
+  document.getElementById('cancelBtn').style.display = 'inline-block';
+  showPreview(); window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function delVideo(i) {
+  if (!confirm('Eliminare "' + videos[i].title + '"?')) return;
+  videos.splice(i,1); renderList();
+}
+
+function resetForm() {
+  editIndex = -1;
+  ['f_link','f_title','f_desc','f_date','f_tag'].forEach(id => document.getElementById(id).value='');
+  document.getElementById('formTitle').textContent = 'Nuovo video';
+  document.getElementById('saveBtn').textContent = 'Aggiungi video';
+  document.getElementById('cancelBtn').style.display = 'none';
+  document.getElementById('preview').style.display = 'none';
+}
+
+function renderList() {
+  document.getElementById('count').textContent = videos.length;
+  const box = document.getElementById('list');
+  if (!videos.length) { box.innerHTML = '<p style="color:#666">Nessun video.</p>'; return; }
+  box.innerHTML = videos.map((v,i) =>
+    '<div class="vid-item"><div class="info"><b>' + esc(v.title) + '</b>' +
+    '<small>' + (v.tag||'') + ' - ' + (v.date||'') + ' - ID: ' + v.id + '</small></div>' +
+    '<div class="actions"><button class="ghost" onclick="editVideo('+i+')">Modifica</button>' +
+    '<button class="danger" onclick="delVideo('+i+')">Elimina</button></div></div>'
+  ).join('');
+}
+
+function download() {
+  if (!videos.length) return msg('Nessun video da scaricare.', 'err');
+  const blob = new Blob([JSON.stringify(videos, null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'videos.json'; a.click();
+  msg('Scaricato! Trascina videos.json su Netlify.', 'ok');
+}
+
+function copyJson() {
+  navigator.clipboard.writeText(JSON.stringify(videos, null, 2)).then(()=>msg('Copiato negli appunti!','ok'));
+}
+
+function loadExisting() {
+  fetch('videos.json?t='+Date.now()).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+    videos = Array.isArray(d)?d:[]; renderList(); msg('Caricati ' + videos.length + ' video.','ok');
+  }).catch(()=>msg('Nessun videos.json trovato qui (normale se lo usi in locale). Usa "Carica file".','err'));
+}
+
+function readFile(inp) {
+  const f = inp.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = e => { try { videos = JSON.parse(e.target.result); renderList(); msg('File caricato.','ok'); } catch(x){ msg('JSON non valido.','err'); } };
+  r.readAsText(f);
+}
+
+function msg(t, type) { const s=document.getElementById('status'); s.textContent=t; s.className='status '+type; setTimeout(()=>s.className='status', 4000); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+document.getElementById('f_link').addEventListener('input', showPreview);
+renderList();
+</script>
+</body>
+</html>
