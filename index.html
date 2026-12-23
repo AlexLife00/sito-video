@@ -6,45 +6,19 @@
 <title>Alex - I Miei Video</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body {
-    font-family:'Segoe UI', Tahoma, sans-serif;
-    background:linear-gradient(135deg,#0f0f0f 0%,#1a1a1a 100%);
-    color:#fff; min-height:100vh;
-  }
+  body { font-family:'Segoe UI',Tahoma,sans-serif; background:linear-gradient(135deg,#0f0f0f,#1a1a1a); color:#fff; min-height:100vh; }
   .container { max-width:1400px; margin:0 auto; padding:20px; }
-  header {
-    text-align:center; padding:60px 20px 40px; margin-bottom:40px;
-    background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);
-    border-radius:20px; box-shadow:0 10px 40px rgba(102,126,234,0.3);
-  }
+  header { text-align:center; padding:60px 20px 40px; margin-bottom:40px; background:linear-gradient(135deg,#667eea,#764ba2); border-radius:20px; box-shadow:0 10px 40px rgba(102,126,234,0.3); }
   h1 { font-size:3em; margin-bottom:10px; text-shadow:2px 2px 4px rgba(0,0,0,0.3); }
   .subtitle { font-size:1.2em; opacity:0.9; }
   .filters { text-align:center; margin-bottom:30px; }
-  .filters button {
-    background:#1e1e1e; color:#aaa; border:1px solid #333;
-    padding:8px 18px; margin:4px; border-radius:20px; cursor:pointer;
-    transition:all 0.2s; font-size:0.95em;
-  }
-  .filters button.active, .filters button:hover {
-    background:#667eea; color:#fff; border-color:#667eea;
-  }
-  .video-grid {
-    display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr));
-    gap:30px; margin-bottom:40px;
-  }
-  .video-card {
-    background:#1e1e1e; border-radius:15px; overflow:hidden;
-    box-shadow:0 5px 20px rgba(0,0,0,0.3);
-    transition:transform 0.3s ease, box-shadow 0.3s ease;
-  }
-  .video-card:hover {
-    transform:translateY(-5px);
-    box-shadow:0 10px 30px rgba(102,126,234,0.4);
-  }
-  .video-wrapper { position:relative; padding-bottom:56.25%; height:0; overflow:hidden; }
-  .video-wrapper iframe {
-    position:absolute; top:0; left:0; width:100%; height:100%; border:none;
-  }
+  .filters button { background:#1e1e1e; color:#aaa; border:1px solid #333; padding:8px 18px; margin:4px; border-radius:20px; cursor:pointer; transition:all 0.2s; }
+  .filters button.active, .filters button:hover { background:#667eea; color:#fff; border-color:#667eea; }
+  .video-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr)); gap:30px; margin-bottom:40px; }
+  .video-card { background:#1e1e1e; border-radius:15px; overflow:hidden; box-shadow:0 5px 20px rgba(0,0,0,0.3); transition:transform 0.3s, box-shadow 0.3s; }
+  .video-card:hover { transform:translateY(-5px); box-shadow:0 10px 30px rgba(102,126,234,0.4); }
+  .video-wrapper { position:relative; padding-bottom:56.25%; height:0; overflow:hidden; background:#000; }
+  .video-wrapper video { position:absolute; top:0; left:0; width:100%; height:100%; border:none; }
   .video-info { padding:20px; }
   .video-title { font-size:1.3em; margin-bottom:10px; color:#667eea; }
   .video-desc { color:#aaa; font-size:0.95em; line-height:1.5; }
@@ -65,54 +39,31 @@
   <div class="video-grid" id="grid"></div>
   <footer><p>(c) 2026 Alex - Fatto con codice e musica</p></footer>
 </div>
-
 <script>
-let allVideos = [];
-let currentFilter = 'all';
-
+let allVideos = [], currentFilter = 'all';
 async function loadVideos() {
-  try {
-    const res = await fetch('videos.json?t=' + Date.now());
-    allVideos = await res.json();
-  } catch(e) { allVideos = []; }
-  buildFilters();
-  render();
+  try { const r = await fetch('videos.json?t='+Date.now()); allVideos = await r.json(); }
+  catch(e) { allVideos = []; }
+  buildFilters(); render();
 }
-
 function buildFilters() {
-  const tags = ['all', ...new Set(allVideos.map(v => v.tag).filter(Boolean))];
+  const tags = ['all', ...new Set(allVideos.map(v=>v.tag).filter(Boolean))];
   const box = document.getElementById('filters');
-  box.innerHTML = tags.map(t =>
-    '<button class="' + (t===currentFilter?'active':'') + '" data-t="' + t + '">' +
-    (t==='all' ? 'Tutti' : t) + '</button>'
-  ).join('');
-  box.querySelectorAll('button').forEach(b => b.onclick = () => {
-    currentFilter = b.dataset.t; buildFilters(); render();
-  });
+  box.innerHTML = tags.map(t=>'<button class="'+(t===currentFilter?'active':'')+'" data-t="'+t+'">'+(t==='all'?'Tutti':t)+'</button>').join('');
+  box.querySelectorAll('button').forEach(b=>b.onclick=()=>{currentFilter=b.dataset.t;buildFilters();render();});
 }
-
 function render() {
-  const list = currentFilter==='all' ? allVideos : allVideos.filter(v=>v.tag===currentFilter);
+  const list = currentFilter==='all'?allVideos:allVideos.filter(v=>v.tag===currentFilter);
   const grid = document.getElementById('grid');
-  if (!list.length) { grid.innerHTML = '<p class="empty">Nessun video ancora. Usa admin.html per aggiungerne!</p>'; return; }
-  grid.innerHTML = list.map(v =>
-    '<div class="video-card">' +
-      '<div class="video-wrapper">' +
-        '<iframe src="https://www.youtube.com/embed/' + v.id + '?rel=0" ' +
-        'title="' + esc(v.title) + '" allowfullscreen></iframe>' +
-      '</div>' +
-      '<div class="video-info">' +
-        '<h3 class="video-title">' + esc(v.title) + '</h3>' +
-        '<p class="video-desc">' + esc(v.desc || '') + '</p>' +
-        '<div class="video-meta"><span>' + esc(v.date || '') + '</span>' +
-        (v.tag ? '<span class="tag">' + esc(v.tag) + '</span>' : '') + '</div>' +
-      '</div>' +
-    '</div>'
+  if(!list.length){ grid.innerHTML='<p class="empty">Nessun video ancora. Apri admin.html per caricarne!</p>'; return; }
+  grid.innerHTML = list.map(v=>
+    '<div class="video-card"><div class="video-wrapper"><video controls preload="metadata" src="'+esc(v.url)+'"></video></div>'+
+    '<div class="video-info"><h3 class="video-title">'+esc(v.title)+'</h3>'+
+    '<p class="video-desc">'+esc(v.desc||'')+'</p>'+
+    '<div class="video-meta"><span>'+esc(v.date||'')+'</span>'+(v.tag?'<span class="tag">'+esc(v.tag)+'</span>':'')+'</div></div></div>'
   ).join('');
 }
-
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 loadVideos();
 </script>
 </body>
